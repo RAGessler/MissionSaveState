@@ -1,6 +1,6 @@
 # Mission Save State: technical notes
 
-Mission Save State 0.8.0 targets Nuclear Option 0.35 (Unity 6000.3.28f1) and BepInEx 5. See the [README](../README.md) for player instructions.
+Mission Save State 0.9.0 targets Nuclear Option 0.35 (Unity 6000.3.28f1) and BepInEx 5. See the [README](../README.md) for player instructions.
 
 ## Persistent host
 

@@ -1,0 +1,14 @@
+// F10 save and F9 quick load with changed cockpit state, fired rounds and scouted enemies.
+// Launch it, drive it with `no-agentic call`, and compare `call state` before and after the quick load.
+{
+  "mission": "airborne",
+  "mods": "clean",
+  "plugins": ["../../MissionSaveState/bin/Release/netstandard2.1"],
+  "config": { "com.personal.missionsavestate": { "General": { "SaveOnExit": false, "MaxSaves": 0 } } },
+  "throttle_settings": { "relative": true, "negative": false },
+  "timeout": 300,
+  "steps": [
+    { "require": { "path": "own.alive", "eq": true } },
+    { "check": { "path": "own.alive", "eq": true }, "for": 3, "label": "aircraft alive" },
+  ],
+}
