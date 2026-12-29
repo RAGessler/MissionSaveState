@@ -28,8 +28,30 @@ internal static class CampaignRestorePatches
                 HangarProgress.RestoreStartup(RestorePatches.StateFor(mission), mission, RestorePatches.Log);
             });
             CampaignProgress.Try(RestorePatches.Log, "report restored unit state", UnitContinuityPatches.ReportStartup);
+            // Capture values and groups come first, so the first airbase check already counts them.
+            CampaignProgress.Try(RestorePatches.Log, "restore unit traits", RestoreTraits);
+            CampaignProgress.Try(RestorePatches.Log, "restore the world state", RestoreWorld);
             CampaignProgress.Try(RestorePatches.Log, "restore known units", RestoreTracking);
         }
+    }
+
+    private static bool CanRestore(SaveState state) => state?.WorldRestored == false
+        && NetworkSceneSingleton<MissionManager>.i is MissionManager manager && manager != null && manager.IsServer && MissionManager.IsRunning;
+
+    private static void RestoreTraits()
+    {
+        var state = RestorePatches.StateFor(MissionManager.CurrentMission);
+        if (state?.Traits != null && CanRestore(state))
+            RestorePatches.Log.LogInfo($"Restored settings of {UnitTraits.Restore(state.Traits, RestorePatches.Log)} units.");
+    }
+
+    private static void RestoreWorld()
+    {
+        var state = RestorePatches.StateFor(MissionManager.CurrentMission);
+        if (!CanRestore(state))
+            return;
+        state.WorldRestored = true;
+        state.World?.Apply(RestorePatches.Log);
     }
 
     private static void RestoreTracking()

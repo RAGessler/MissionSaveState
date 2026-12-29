@@ -17,7 +17,8 @@ internal sealed class Snapshot
     private readonly Mission copy;
     private readonly Dictionary<string, SavedUnit> templates = new Dictionary<string, SavedUnit>(StringComparer.Ordinal);
     private readonly HashSet<string> reservedNames = new HashSet<string>(StringComparer.Ordinal);
-    private readonly HashSet<string> staticNames = new HashSet<string>(StringComparer.Ordinal);
+    private readonly Dictionary<string, SavedUnit> statics = new Dictionary<string, SavedUnit>(StringComparer.Ordinal);
+    private readonly HashSet<string> scriptedGroups = new HashSet<string>(StringComparer.Ordinal);
     private readonly HashSet<string> spawnedNames = new HashSet<string>(StringComparer.Ordinal);
     private readonly HashSet<string> capturedNames = new HashSet<string>(StringComparer.Ordinal);
     private readonly Dictionary<PersistentID, string> targetNames = new Dictionary<PersistentID, string>();
@@ -47,7 +48,10 @@ internal sealed class Snapshot
         MissionManager.GetAllSavedUnitsNonAlloc(original, sourceUnits, includeBuiltIn: false);
         MissionManager.GetAllSavedUnitsNonAlloc(copy, copiedUnits, includeBuiltIn: false);
         var spawnOutcomes = copy.outcomes.OfType<SpawnUnitSavedOutcome>().ToArray();
-        var scriptedNames = new HashSet<string>(spawnOutcomes.SelectMany(outcome => outcome.UnitsToSpawn), StringComparer.Ordinal);
+        // The game writes an empty list as null.
+        var scriptedNames = new HashSet<string>(spawnOutcomes.SelectMany(outcome => outcome.UnitsToSpawn ?? new List<string>()), StringComparer.Ordinal);
+        scriptedGroups.UnionWith(spawnOutcomes.SelectMany(outcome => outcome.GroupsToSpawn ?? new List<string>()));
+        scriptedNames.UnionWith(sourceUnits.Where(unit => IsInScriptedGroup(unit.groupUniqueName)).Select(unit => unit.UniqueName));
         reservedNames.UnionWith(scriptedNames);
         reservedNames.UnionWith(NamedUnits.Registry.Keys);
 
@@ -60,7 +64,7 @@ internal sealed class Snapshot
             if (IsMobile(saved))
                 templates[saved.UniqueName] = saved;
             else
-                staticNames.Add(saved.UniqueName);
+                statics[saved.UniqueName] = saved;
         }
 
         copy.aircraft.Clear();
@@ -68,6 +72,7 @@ internal sealed class Snapshot
         copy.ships.Clear();
         copy.pilots.Clear();
         copy.missiles.Clear();
+        copy.containers.RemoveAll(IsMobile);
 
         GameManager.GetLocalAircraft(out var localAircraft);
         var liveUnits = new HashSet<Unit>(UnitRegistry.allUnits);
@@ -98,6 +103,7 @@ internal sealed class Snapshot
         int ships = copy.ships.Count;
         int pilots = copy.pilots.Count;
         int missileCount = copy.missiles.Count;
+        int containers = copy.containers.Count;
 
         int pending = 0;
         foreach (var source in sourceUnits)
@@ -125,9 +131,11 @@ internal sealed class Snapshot
             }
         }
 
+        CampaignProgress.Try(log, "capture mission buildings and scenery", () => CaptureStatics(sourceUnits));
+
         int removed = 0;
         foreach (var outcome in spawnOutcomes)
-            removed += outcome.UnitsToSpawn.RemoveAll(spawnedNames.Contains);
+            removed += outcome.UnitsToSpawn?.RemoveAll(spawnedNames.Contains) ?? 0;
 
         foreach (var missile in missiles)
         {
@@ -145,6 +153,9 @@ internal sealed class Snapshot
         state.CameraView = CameraViewProgress.Capture(log);
         string NameOf(Unit unit) => targetNames.TryGetValue(unit.persistentID, out var savedName) ? savedName : unit.UniqueName;
         CampaignProgress.Try(log, "capture cockpit settings", () => state.Cockpit = CockpitProgress.Capture(NameOf, log));
+        CampaignProgress.Try(log, "capture unit groups", () => CaptureGroups(NameOf));
+        CampaignProgress.Try(log, "capture unit traits", () => state.Traits = UnitTraits.Capture(NameOf, log));
+        CampaignProgress.Try(log, "capture the world state", () => state.World = WorldProgress.Capture(log));
         CampaignProgress.Try(log, "capture known units", () => state.Tracking = TrackingProgress.Capture(NameOf, log));
         try
         {
@@ -158,13 +169,13 @@ internal sealed class Snapshot
         CampaignProgress.Try(log, "capture hangar occupancy", () => state.Hangars = HangarProgress.Capture(armedUnits, log));
         var capture = timer.Elapsed;
         string summary =
-            $"Captured {aircraft} aircraft, {vehicles} vehicles, {ships} ships, {pilots} pilots, {missileCount} missiles, " +
+            $"Captured {aircraft} aircraft, {vehicles} vehicles, {ships} ships, {pilots} pilots, {missileCount} missiles, {containers} containers, " +
             $"and {factions} factions with {stockRecords} live stock entries. " +
             $"Updated {updatedAirbases} existing airbases and added {newAirbaseOverrides} airbase overrides. " +
             $"Retained {pending} pending units, " +
             $"removed {removed} names from scripted spawn lists and skipped {skipped} units. " +
             $"Destroyed, dead or despawned: {DestroyedCount("aircraft")} aircraft, {DestroyedCount("vehicles")} vehicles, " +
-            $"{DestroyedCount("ships")} ships, {DestroyedCount("pilots")} pilots, {DestroyedCount("missiles")} missiles.";
+            $"{DestroyedCount("ships")} ships, {DestroyedCount("pilots")} pilots, {DestroyedCount("missiles")} missiles, {DestroyedCount("containers")} containers.";
         // The editor's BeforeSave rebuilds references from runtime links absent in the copy.
         return SavesGroup.Instance.Prepare(saveName, copy, state, summary, timer, capture, log);
     }
@@ -209,7 +220,7 @@ internal sealed class Snapshot
             {
                 // A live static unit explicitly present in the original file can also be a target.
                 string name = SourceName(unit);
-                if (unit != null && IsLive(unit) && staticNames.Contains(name))
+                if (unit != null && IsLive(unit) && !string.IsNullOrEmpty(name) && statics.ContainsKey(name))
                     targetNames[unit.persistentID] = name;
                 return;
             }
@@ -252,6 +263,9 @@ internal sealed class Snapshot
             saved.type = key;
             saved.faction = unit.NetworkHQ?.faction?.factionName ?? "";
             saved.SetPosition(unit.transform, this);
+            // The game picks a random entry from this list when it spawns the unit. This one is already placed.
+            saved.spawnPoints = null;
+            saved.groupUniqueName = GroupToSave(unit);
 
             if (saved is SavedAircraft aircraft)
             {
@@ -287,7 +301,7 @@ internal sealed class Snapshot
     private string MarkSpawned(Unit unit)
     {
         string name = SourceName(unit);
-        if (!string.IsNullOrEmpty(name) && !staticNames.Contains(name))
+        if (!string.IsNullOrEmpty(name) && !statics.ContainsKey(name))
             spawnedNames.Add(name);
         return name;
     }
@@ -298,15 +312,78 @@ internal sealed class Snapshot
     private static string Describe(Unit unit) => unit is null
         ? "<missing unit>" : $"{unit.GetType().Name} '{SourceName(unit)}' (ID {unit.persistentID})";
 
-    private static bool IsLive(Unit unit) => !unit.disabled && unit.isActiveAndEnabled
+    // A container at rest turns its own component off.
+    private static bool IsLive(Unit unit) => !unit.disabled && (unit.isActiveAndEnabled || (unit is Container && unit.gameObject.activeInHierarchy))
         && unit.unitState != Unit.UnitState.Destroyed && unit.unitState != Unit.UnitState.Returned
         && (!(unit is PilotDismounted pilot) || pilot.animationState != PilotDismounted.PilotState.dead);
 
     private static bool IsMobile(Unit unit) =>
-        unit is Aircraft || unit is GroundVehicle || unit is Ship || unit is PilotDismounted || unit is Missile;
+        unit is Aircraft || unit is GroundVehicle || unit is Ship || unit is PilotDismounted || unit is Missile
+        || (unit is Container && !IsMapName(SourceName(unit)));
 
     private static bool IsMobile(SavedUnit unit) =>
-        unit is SavedAircraft || unit is SavedVehicle || unit is SavedShip || unit is SavedPilot || unit is SavedMissile;
+        unit is SavedAircraft || unit is SavedVehicle || unit is SavedShip || unit is SavedPilot || unit is SavedMissile
+        || (unit is SavedContainer && !IsMapName(unit.UniqueName));
+
+    // Containers built into the map stay with the map, like its buildings.
+    private static bool IsMapName(string name) => name != null && name.StartsWith(Unit.BUILTIN_UNIT_PREFIX, StringComparison.Ordinal);
+
+    private bool IsInScriptedGroup(string group) => !string.IsNullOrEmpty(group) && scriptedGroups.Contains(group);
+
+    /// <summary>
+    /// The game holds back every unit of a group that a spawn outcome names. A unit that is already in play
+    /// must start at once, so its membership goes to the sidecar only.
+    /// </summary>
+    private string GroupToSave(Unit unit) => unit.TryGetUnitGroup(out var group) && !IsInScriptedGroup(group.groupUniqueName)
+        ? group.groupUniqueName : null;
+
+    private void CaptureStatics(List<SavedUnit> sourceUnits)
+    {
+        foreach (var source in sourceUnits)
+        {
+            // Units that never spawned keep their original entries.
+            if (IsMobile(source) || string.IsNullOrEmpty(source.UniqueName) || ReferenceEquals(source.Unit, null)
+                || !statics.TryGetValue(source.UniqueName, out var saved))
+                continue;
+            var unit = source.Unit;
+            if (saved is SavedScenery scenery && (unit == null || unit.disabled))
+            {
+                // Unlike buildings, destroyed scenery is gone for good.
+                copy.scenery.Remove(scenery);
+                spawnedNames.Add(source.UniqueName);
+                continue;
+            }
+            if (unit != null)
+            {
+                if (saved.spawnPoints?.Count > 0)
+                    saved.SetPosition(unit is Building building ? building.RepairPosition : unit.transform.position.ToGlobalPosition(),
+                        unit.transform.rotation, this);
+                saved.faction = unit.NetworkHQ?.faction?.factionName ?? "";
+            }
+            saved.spawnPoints = null;
+            saved.groupUniqueName = unit == null ? null : GroupToSave(unit);
+        }
+    }
+
+    private void CaptureGroups(Func<Unit, string> nameOf)
+    {
+        foreach (var group in UnitGroupRegistry.allUnitGroups)
+        {
+            if (group == null || string.IsNullOrEmpty(group.groupUniqueName) || group.members.Count == 0)
+                continue;
+            if (!copy.TryGetSavedGroup(group.groupUniqueName, out var saved))
+            {
+                saved = new SavedUnitGroup { private_uniqueName = group.groupUniqueName };
+                copy.unitGroups.Add(saved);
+            }
+            saved.DisplayName = group.displayName;
+            if (group.TryGetLeader(out var leader))
+                saved.leaderUniqueName = nameOf(leader);
+            // The game applies this before the group exists on the server. That throws and stops the mission start,
+            // so the sidecar restores the formation instead.
+            saved.formation = null;
+        }
+    }
 
     private static SavedUnit CreateSavedUnit(Unit unit)
     {
@@ -317,6 +394,7 @@ internal sealed class Snapshot
             case Ship _: return new SavedShip { holdPosition = true };
             case PilotDismounted _: return new SavedPilot();
             case Missile _: return new SavedMissile();
+            case Container _: return new SavedContainer();
             default: throw new ArgumentException($"Unsupported unit type {unit.GetType()}.");
         }
     }
@@ -330,13 +408,14 @@ internal sealed class Snapshot
             case SavedShip ship: copy.ships.Add(ship); break;
             case SavedPilot pilot: copy.pilots.Add(pilot); break;
             case SavedMissile missile: copy.missiles.Add(missile); break;
+            case SavedContainer container: copy.containers.Add(container); break;
         }
     }
 
     private string GetUnitName(Unit unit, string sourceName, bool matched)
     {
         if (!string.IsNullOrEmpty(sourceName) && !capturedNames.Contains(sourceName)
-            && (matched || (!staticNames.Contains(sourceName) && !templates.ContainsKey(sourceName))))
+            && (matched || (!statics.ContainsKey(sourceName) && !templates.ContainsKey(sourceName))))
             return sourceName;
 
         string prefix = $"Snapshot {unit.GetType().Name} {unit.persistentID}";
@@ -488,6 +567,7 @@ internal sealed class Snapshot
                 Ship _ => "ships",
                 PilotDismounted _ => "pilots",
                 Missile _ => "missiles",
+                Container _ => "containers",
                 _ => throw new ArgumentException("Expected a mobile unit.")
             };
             destroyedCounts[category] = DestroyedCount(category) + 1;

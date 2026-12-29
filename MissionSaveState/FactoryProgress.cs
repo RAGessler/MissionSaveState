@@ -120,8 +120,9 @@ internal sealed class FactoryProgress
                 var entry = matches[0];
                 float remaining = stopped ? 0f : item.RemainingSeconds.Value;
                 float interval = item.Interval ?? entry.Factory.ProductionInterval;
+                // The game accepts any interval on a factory that produces nothing, including 0.
                 if (!CampaignProgress.IsFinite(remaining) || remaining < 0f
-                    || !CampaignProgress.IsFinite(interval) || interval <= 0f)
+                    || !CampaignProgress.IsFinite(interval) || (!stopped && interval <= 0f))
                     throw new InvalidOperationException("Invalid remaining time or production interval.");
 
                 // The factory spawns with the mission's starting settings. Outcomes that changed them

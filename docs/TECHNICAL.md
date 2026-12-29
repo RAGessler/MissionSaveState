@@ -60,6 +60,22 @@ The optional `tracking` field records, for each faction, the units it knows, wit
 
 - Scout a unit outside sensor range, save, and quick-load. Check that it is still on the map, and look for `Restored <count> units known to the factions.`
 
+### World state and unit settings
+
+The optional `world` field records weather, cloud height, wind, their targets and the timers of the game's random changes. It also holds the control value of contested airbases, unit group formations, and the time left on an End Game outcome that is counting down. The game captures airbases 100 times faster in the first ten seconds of a scene. The plugin turns that off when it loads a save with this field.
+
+The optional `traits` field records, per unit, skill, bravery, extra capture strength and defense, unit group, and the faction of map buildings outside airbases. Both fields are applied once after mission startup.
+
+### State audit
+
+`tests/StateAudit` is a separate test plugin that is never shipped. **F7** changes everything a mission outcome can change, and **F6** writes the simple fields of the level, factions, airbases, groups, and units to `BepInEx/audit_<n>.json`. To look for state that the save misses:
+
+1. Press F7, wait for units to settle, press F6 twice, save, and quick-load.
+2. Press F6 twice more and run `python tests/StateAudit/compare.py audit_1.json audit_2.json audit_3.json audit_4.json`.
+3. Go through each reported field. Steady values that differ after the load are either rebuilt by the game or missing from the save.
+
+Run it after each game update and whenever a new outcome type appears in `NuclearOption.SavedMission.Outcomes`.
+
 ### General save and resume checks
 
 - Launch the game with a legacy save and a regular User mission. Look for `Migrated mission save '<name>' to '<path>'.` or `Could not migrate mission save '<name>':`. Check that the legacy save appears in Saves, and the regular mission is still in User and All.
@@ -71,11 +87,11 @@ The optional `tracking` field records, for each faction, the units it knows, wit
 
 ## What the export captures
 
-The export captures live aircraft, ground vehicles, ships, grounded ejected pilots, and missiles in flight. It sets the local player's aircraft as player-controlled and captures aircraft fuel and weapon selections. It also captures current faction funds, warhead stockpiles, reserve settings, and the time of day.
+The export captures live aircraft, ground vehicles, ships, supply containers, grounded ejected pilots, and missiles in flight. It sets the local player's aircraft as player-controlled and captures aircraft fuel and weapon selections. It also captures current faction funds, warhead stockpiles, reserve settings, and the time of day.
 
 The export updates the ownership of mission-listed airbases and creates overrides for built-in map airbases that lack a mission entry. Carrier and other attached airbases follow their unit's faction. The log counts updated entries and new overrides separately.
 
-Captured units keep their existing unique names where available. Their names are removed from copied scripted spawn lists so the game starts them immediately. Previously spawned units that are now dead, destroyed, or otherwise omitted are removed from those lists too. Units still waiting for their original trigger keep their original entries and spawn instructions. The export log reports the number of names removed across all scripted spawn lists.
+Captured units keep their existing unique names where available. Their names are removed from copied scripted spawn lists so the game starts them immediately. Previously spawned units that are now dead, destroyed, or otherwise omitted are removed from those lists too. Units still waiting for their original trigger keep their original entries and spawn instructions. This covers units listed one by one and units spawned as a group. Units already in play lose their list of alternative spawn points, because the game would pick a random one again on load. The game holds back every unit of a group that a spawn outcome names, so units of such a group that are already in play keep their membership in the sidecar only. Destroyed scenery is left out of the export. The export log reports the number of names removed across all scripted spawn lists.
 
 ## Objective and building restoration
 
@@ -87,7 +103,7 @@ Progress includes the native completion lists for destroy-unit, spot-unit, captu
 
 ## Campaign restoration
 
-- Aircraft and vehicle stock use the native mission faction supplies. The host also restores faction score, escalation, pending bonus income, the excess-funds threshold, runtime economy and deployment parameters, and weapon, airframe, join, and donation restrictions.
+- Aircraft and vehicle stock use the native mission faction supplies. The host also restores faction score, escalation, pending bonus income, the excess-funds threshold, runtime economy and deployment parameters, and weapon, airframe, join, and donation restrictions, the vehicle reserve, and the cargo supply rule.
 - The host restores the local player's faction even when the save has no player aircraft. The saved faction stays locked for that session. The host restores rank, score, progress toward the next rank, and allocation after native startup and faction join. The join preserves the saved faction balance. Saves without a faction, or whose faction is missing from the mission, use the game's faction selection.
 - Mission time resumes from the saved elapsed time. Objective wait timers still use their own clocks. Unit and warhead factories get back the product and production interval they had when saved, including changes made by mission outcomes and factories that were switched off, and resume from the saved scheduler deadline. The plugin also aligns the production display at load. The game does not update the warhead factory's display timestamp after each production.
 - Named aircraft, vehicles, and ships resume supported weapon counts after each unit finishes initializing its weapons. This includes the host's aircraft if it spawns later. Guns restore loaded rounds, magazines, and the current reload countdown. Missile launchers restore ready rounds and the launch cell. Empty `MountedMissile` racks, including bombs using that component, are hidden and remain available for native rearming. Aircraft also restore flare and chaff counts and accrued sortie score.
@@ -115,10 +131,9 @@ For a new v5 save and reload, look for these lines in `BepInEx/LogOutput.log`:
 
 ## Not restored yet
 
-- Critical detachments, stand-alone wheel breaks that leave the attached part intact, fuel leaks and fires, existing ship flooding, wrecks, scenery destruction, and exact building repair progress.
+- Critical detachments, stand-alone wheel breaks that leave the attached part intact, fuel leaks and fires, existing ship flooding, wrecks, destruction of scenery and containers built into the map, partial damage to buildings, and exact building repair progress.
 - Player-owned airframe inventory, reserve requests, faction deployment and income scheduler phases, and warhead distribution among individual airbases.
-- AI aircraft tasks, surface convoy/formation membership, and specialized task state such as repair assignments, wreck recovery, landing-craft docking, or the remaining duration of a timed hold.
-- Durable effects of completed outcomes beyond the captured state.
+- AI aircraft tasks, convoy membership, and specialized task state such as repair assignments, wreck recovery, landing-craft docking, or the remaining duration of a timed hold.
 - Cargo and troop counts, sling loads, special flare and smoke mounts, pod and jammer state, launcher rearm queues, rotary rack phase, and gun heat or firing cooldowns.
 - Queued hangar launches whose aircraft had yet to spawn, and AI taxi tasks. An unfinished empty bay door cycle resumes while the bay is reserved.
 - Pilot ownership or AI state beyond parking. Airborne and waterborne ejected pilots are omitted.
@@ -135,4 +150,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
 
 Run `scripts/install.ps1` to install the Release build into the game's BepInEx plugins folder. The script refuses to install while Nuclear Option is running.
 
-Run `scripts/package.ps1` to build Release and generate `dist/MissionSaveState-0.7.3.zip`.
+Run `scripts/package.ps1` to build Release and generate `dist/MissionSaveState-<version>.zip`.

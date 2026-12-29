@@ -43,7 +43,12 @@ internal sealed class SaveState
     public CockpitProgress Cockpit { get; set; }
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public TrackingProgress Tracking { get; set; }
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public WorldProgress World { get; set; }
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Dictionary<string, UnitTraits> Traits { get; set; }
     [JsonIgnore] internal bool HangarRestoreStarted;
+    [JsonIgnore] internal bool WorldRestored;
     [JsonIgnore] internal int HangarLinksRestored;
 
     internal sealed class DestroyedBuilding
@@ -131,14 +136,15 @@ internal sealed class SaveState
         state.DestroyedUnits.ExceptWith(liveNames);
 
         var scriptedNames = new HashSet<string>(mission.outcomes.OfType<SpawnUnitSavedOutcome>()
-            .SelectMany(outcome => outcome.UnitsToSpawn), StringComparer.Ordinal);
+            .SelectMany(outcome => outcome.UnitsToSpawn ?? new List<string>()), StringComparer.Ordinal);
         foreach (var saved in sourceUnits)
         {
-            if (!(saved is SavedBuilding || saved is SavedScenery || saved is SavedContainer)
+            // Containers are exported like vehicles, from their live state.
+            if (!(saved is SavedBuilding || saved is SavedScenery)
                 || !scriptedNames.Contains(saved.UniqueName))
                 continue;
             var unit = saved.Unit;
-            if (!ReferenceEquals(unit, null) && !unit.BuiltIn && (unit != null || saved is SavedBuilding))
+            if (!ReferenceEquals(unit, null) && !unit.BuiltIn && (saved is SavedBuilding || (unit != null && !unit.disabled)))
                 state.SpawnedStatics.Add(saved.UniqueName);
         }
         return state;
@@ -211,6 +217,10 @@ internal sealed class SaveState
         var tracking = json["tracking"];
         json.Remove("cockpit");
         json.Remove("tracking");
+        var world = json["world"];
+        var traits = json["traits"];
+        json.Remove("world");
+        json.Remove("traits");
         var state = json.ToObject<SaveState>(JsonSerializer.Create(Settings));
         if (!(json["objectives"] is JObject) || !(json["destroyedUnits"] is JArray)
             || !(json["destroyedBuildings"] is JArray) || !(json["spawnedStatics"] is JArray)
@@ -229,6 +239,8 @@ internal sealed class SaveState
         state.CameraView = ReadOptional<CameraViewProgress>(cameraView, "camera view", log);
         state.Cockpit = ReadOptional<CockpitProgress>(cockpit, "cockpit", log);
         state.Tracking = ReadOptional<TrackingProgress>(tracking, "known units", log);
+        state.World = ReadOptional<WorldProgress>(world, "world", log);
+        state.Traits = ReadOptional<Dictionary<string, UnitTraits>>(traits, "unit traits", log);
         log.LogInfo($"Found sidecar v{version} for '{mission.Name}'.");
         return state;
     }

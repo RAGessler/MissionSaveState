@@ -105,6 +105,8 @@ internal sealed class FactionProgress
     public int? ExtraReservesPerPlayer { get; set; }
     public float? ReduceAiPerFriendlyPlayer { get; set; }
     public float? AddAiPerEnemyPlayer { get; set; }
+    public int? ReserveVehicles { get; set; }
+    public bool? IgnoreCargoSupply { get; set; }
 
     internal static FactionProgress Capture(FactionHQ hq, ManualLogSource log)
     {
@@ -123,6 +125,8 @@ internal sealed class FactionProgress
             ExtraReservesPerPlayer = hq.extraReservesPerPlayer,
             ReduceAiPerFriendlyPlayer = hq.reduceAIPerFriendlyPlayer,
             AddAiPerEnemyPlayer = hq.addAIPerEnemyPlayer,
+            ReserveVehicles = hq.reserveVehicles,
+            IgnoreCargoSupply = hq.ignoreCargoSupply,
             RestrictedAircraft = hq.restrictedAircraft == null ? null : new List<string>(hq.restrictedAircraft),
             RestrictedWeapons = hq.restrictedWeapons == null ? null : new List<string>(hq.restrictedWeapons)
         };
@@ -151,6 +155,10 @@ internal sealed class FactionProgress
             CampaignProgress.Try(log, $"restore {name} aircraft deployment limit", () => hq.AIAircraftLimit = AiAircraftLimit.Value);
         if (ExtraReservesPerPlayer.HasValue)
             CampaignProgress.Try(log, $"restore {name} extra reserves", () => hq.extraReservesPerPlayer = ExtraReservesPerPlayer.Value);
+        if (ReserveVehicles.HasValue)
+            CampaignProgress.Try(log, $"restore {name} reserve vehicles", () => hq.reserveVehicles = ReserveVehicles.Value);
+        if (IgnoreCargoSupply.HasValue)
+            CampaignProgress.Try(log, $"restore {name} cargo supply rule", () => hq.NetworkignoreCargoSupply = IgnoreCargoSupply.Value);
         if (PreventJoin.HasValue)
             CampaignProgress.Try(log, $"restore {name} join restriction", () => hq.NetworkpreventJoin = PreventJoin.Value);
         if (PreventDonation.HasValue)
