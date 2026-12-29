@@ -102,7 +102,11 @@ internal sealed class SaveState
             try
             {
                 string name = UnitName(unit);
-                bool confirmedDestroyed = unit.unitState == Unit.UnitState.Destroyed
+                // A killed unit is disabled at once but only turns Destroyed when its wreck is removed.
+                // The export already leaves it out, so its name has to be recorded here.
+                bool wreck = unit != null && unit.disabled && !(unit is Building)
+                    && unit.unitState != Unit.UnitState.Returned;
+                bool confirmedDestroyed = unit.unitState == Unit.UnitState.Destroyed || wreck
                     || (unit == null && persistentUnits.Contains(unit));
                 if (!string.IsNullOrEmpty(name))
                 {

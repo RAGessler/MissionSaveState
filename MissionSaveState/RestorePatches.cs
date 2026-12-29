@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using BepInEx.Logging;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
@@ -140,10 +141,23 @@ internal static class RestorePatches
             Log.LogWarning($"Sidecar previously spawned static unit '{name}' could not be matched.");
     }
 
-    [HarmonyPatch(typeof(DestroyUnitObjective), nameof(DestroyUnitObjective.Load))]
-    private static class DestroyObjectiveLoadPatch
+    private static List<string> TargetNames(Objective objective) => objective switch
     {
-        private static void Prefix(DestroyUnitObjective __instance, MissionLookups lookups, out List<string> __state)
+        DestroyUnitObjective destroy => destroy.Saved.targetUnits,
+        SpotUnitObjective spot => spot.Saved.targetUnits,
+        _ => null
+    };
+
+    [HarmonyPatch]
+    private static class UnitTargetsLoadPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.DeclaredMethod(typeof(DestroyUnitObjective), nameof(DestroyUnitObjective.Load));
+            yield return AccessTools.DeclaredMethod(typeof(SpotUnitObjective), nameof(SpotUnitObjective.Load));
+        }
+
+        private static void Prefix(Objective __instance, MissionLookups lookups, out List<string> __state)
         {
             __state = null;
             var current = session;
@@ -152,7 +166,7 @@ internal static class RestorePatches
 
             try
             {
-                foreach (string name in __instance.Saved.targetUnits)
+                foreach (string name in TargetNames(__instance))
                 {
                     if (string.IsNullOrEmpty(name) || !current.State.DestroyedUnits.Contains(name)
                         || lookups.SavedUnits.ContainsKey(name))
@@ -215,7 +229,7 @@ internal static class RestorePatches
         private static void Prefix(Objective obj, ref List<int> data)
         {
             if (session == null || session.Mission != MissionManager.CurrentMission
-                || GameManager.gameState != GameState.Multiplayer || !(obj is DestroyUnitObjective))
+                || GameManager.gameState != GameState.Multiplayer || TargetNames(obj) == null)
                 return;
             try
             {
