@@ -1,6 +1,6 @@
 # Mission Save State: technical notes
 
-Mission Save State 0.9.0 targets Nuclear Option 0.35 (Unity 6000.3.28f1) and BepInEx 5. See the [README](../README.md) for player instructions.
+Mission Save State 0.10.0 targets Nuclear Option 0.35 (Unity 6000.3.28f1) and BepInEx 5. See the [README](../README.md) for player instructions.
 
 ## Persistent host
 
@@ -66,6 +66,8 @@ The optional `world` field records weather, cloud height, wind, their targets an
 
 The optional `traits` field records, per unit, skill, bravery, extra capture strength and defense, unit group, and the faction of map buildings outside airbases. Both fields are applied once after mission startup.
 
+- Save during bad weather with an airbase half captured, then quick-load. Check that both continue, and look for `Restored weather, <count> contested airbases and <count> pending mission ends.` and `Restored settings of <count> units.`
+
 ### State audit
 
 `tests/StateAudit` is a separate test plugin that is never shipped. **F7** changes everything a mission outcome can change, and **F6** writes the simple fields of the level, factions, airbases, groups, and units to `BepInEx/audit_<n>.json`. To look for state that the save misses:
@@ -103,7 +105,7 @@ Progress includes the native completion lists for destroy-unit, spot-unit, captu
 
 ## Campaign restoration
 
-- Aircraft and vehicle stock use the native mission faction supplies. The host also restores faction score, escalation, pending bonus income, the excess-funds threshold, runtime economy and deployment parameters, and weapon, airframe, join, and donation restrictions, the vehicle reserve, and the cargo supply rule.
+- Aircraft and vehicle stock use the native mission faction supplies. The host also restores faction score, escalation, pending bonus income, the excess-funds threshold, runtime economy and deployment parameters, the vehicle reserve, the cargo supply rule, and weapon, airframe, join, and donation restrictions.
 - The host restores the local player's faction even when the save has no player aircraft. The saved faction stays locked for that session. The host restores rank, score, progress toward the next rank, and allocation after native startup and faction join. The join preserves the saved faction balance. Saves without a faction, or whose faction is missing from the mission, use the game's faction selection.
 - Mission time resumes from the saved elapsed time. Objective wait timers still use their own clocks. Unit and warhead factories get back the product and production interval they had when saved, including changes made by mission outcomes and factories that were switched off, and resume from the saved scheduler deadline. The plugin also aligns the production display at load. The game does not update the warhead factory's display timestamp after each production.
 - Named aircraft, vehicles, and ships resume supported weapon counts after each unit finishes initializing its weapons. This includes the host's aircraft if it spawns later. Guns restore loaded rounds, magazines, and the current reload countdown. Missile launchers restore ready rounds and the launch cell. Empty `MountedMissile` racks, including bombs using that component, are hidden and remain available for native rearming. Aircraft also restore flare and chaff counts and accrued sortie score.
