@@ -10,8 +10,11 @@ namespace MissionSaveState;
 
 internal sealed class FactoryProgress
 {
+    private const string Warheads = "Nuclear Warhead";
+
     public string Name { get; set; }
     public bool? Map { get; set; }
+    // Empty when the factory produces nothing. Older sidecars left those factories out.
     public string Product { get; set; }
     public float? Interval { get; set; }
     public float? RemainingSeconds { get; set; }
@@ -50,13 +53,13 @@ internal sealed class FactoryProgress
                 var call = calls.GetValue(index);
                 var action = (Action)actionField.GetValue(call);
                 if (!(action?.Target is Factory factory) || factory == null
-                    || action.Method.Name != "Produce" || !(bool)IsProducing.GetValue(factory)
-                    || factory.factoryType == Factory.FactoryType.None
+                    || action.Method.Name != "Produce"
                     || !(factory.attachedUnit is Building building) || building == null
                     || ((CancellationToken)cancellationField.GetValue(call)).IsCancellationRequested)
                     return;
-                string product = factory.ProductionUnit?.jsonKey
-                    ?? (factory.factoryType == Factory.FactoryType.Nukes ? "Nuclear Warhead" : null);
+                bool producing = (bool)IsProducing.GetValue(factory) && factory.factoryType != Factory.FactoryType.None;
+                string product = !producing ? "" : factory.ProductionUnit?.jsonKey
+                    ?? (factory.factoryType == Factory.FactoryType.Nukes ? Warheads : null);
                 result.Add(new ScheduledFactory { Factory = factory, Product = product,
                     Key = (building.BuiltIn, SaveState.BuildingName(building)),
                     Deadlines = deadlines, Index = index });
@@ -72,8 +75,17 @@ internal sealed class FactoryProgress
             CampaignProgress.Try(log, $"capture factory '{group.Key.Name}'", () =>
             {
                 var entry = group.Single();
-                if (string.IsNullOrEmpty(group.Key.Name) || string.IsNullOrEmpty(entry.Product))
+                if (string.IsNullOrEmpty(group.Key.Name) || entry.Product == null)
                     throw new InvalidOperationException("Factory name or product is missing.");
+                if (entry.Product.Length == 0)
+                {
+                    saved.Add(new FactoryProgress
+                    {
+                        Map = group.Key.Map, Name = group.Key.Name, Product = "",
+                        Interval = entry.Factory.ProductionInterval
+                    });
+                    return;
+                }
                 // Produce accumulates one unit of progress each second.
                 float progress = (float)Production.GetValue(entry.Factory);
                 float ticksAfterNext = Math.Max(0f, Mathf.Ceil(entry.Factory.ProductionInterval - progress) - 1f);
@@ -99,19 +111,31 @@ internal sealed class FactoryProgress
         {
             CampaignProgress.Try(log, $"restore factory '{item?.Name}'", () =>
             {
-                if (item?.Map == null || string.IsNullOrEmpty(item.Name) || !item.RemainingSeconds.HasValue)
+                bool stopped = item?.Product?.Length == 0;
+                if (item?.Map == null || string.IsNullOrEmpty(item.Name) || (!stopped && !item.RemainingSeconds.HasValue))
                     throw new InvalidOperationException("Factory name or remaining time is missing.");
-                var matches = schedule[(item.Map.Value, item.Name)]
-                    .Where(entry => item.Product == null || item.Product == entry.Product).ToArray();
+                var matches = schedule[(item.Map.Value, item.Name)].ToArray();
                 if (matches.Length != 1)
                     throw new InvalidOperationException("No unique matching production callback.");
                 var entry = matches[0];
-                float remaining = item.RemainingSeconds.Value;
-                float interval = entry.Factory.ProductionInterval;
+                float remaining = stopped ? 0f : item.RemainingSeconds.Value;
+                float interval = item.Interval ?? entry.Factory.ProductionInterval;
                 if (!CampaignProgress.IsFinite(remaining) || remaining < 0f
-                    || !CampaignProgress.IsFinite(interval) || interval <= 0f
-                    || (item.Interval.HasValue && item.Interval.Value != interval))
-                    throw new InvalidOperationException("Invalid remaining time or the production interval changed.");
+                    || !CampaignProgress.IsFinite(interval) || interval <= 0f)
+                    throw new InvalidOperationException("Invalid remaining time or production interval.");
+
+                // The factory spawns with the mission's starting settings. Outcomes that changed them
+                // are complete and do not run again, so put back what they had set.
+                if (item.Product != null && item.Product != entry.Product)
+                {
+                    if (!stopped && item.Product != Warheads && !Encyclopedia.Lookup.ContainsKey(item.Product))
+                        throw new InvalidOperationException($"Unknown product '{item.Product}'.");
+                    entry.Factory.ChangeProductionType(item.Product);
+                }
+                if (interval != entry.Factory.ProductionInterval)
+                    entry.Factory.ChangeProductionTime(interval);
+                if (stopped)
+                    return;
 
                 float ticksAfterNext = Mathf.Clamp(Mathf.Ceil(remaining) - 1f, 0f, Mathf.Ceil(interval) - 1f);
                 Production.SetValue(entry.Factory, Mathf.Ceil(interval) - 1f - ticksAfterNext);
