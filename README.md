@@ -70,6 +70,13 @@ Saves are stored in `%USERPROFILE%\AppData\LocalLow\Shockfront\NuclearOption\Mis
 
 If a save loads wrong, attaching that save's folder helps a lot.
 
+## Thank you
+
+A big thank you to **[RAGessler](https://github.com/RAGessler)**, who has reported bugs in detail and then sent the fixes too:
+
+- [#3](https://github.com/deworadityapanji-ai/MissionSaveState/pull/3): cockpit settings and scouted enemies now come back after loading, and the HUD ammo counter is right.
+- [#6](https://github.com/deworadityapanji-ai/MissionSaveState/pull/6): factories changed during a mission stay changed, and destroyed spotting targets no longer lose their objective's progress.
+
 ---
 
 Modders and testers: see the [technical notes](https://github.com/deworadityapanji-ai/MissionSaveState/blob/main/docs/TECHNICAL.md) for how saving works, what isn't restored yet, and how to build. Licensed under [MIT](https://github.com/deworadityapanji-ai/MissionSaveState/blob/main/LICENSE).
