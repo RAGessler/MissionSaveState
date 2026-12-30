@@ -56,6 +56,7 @@ Your saves are always available under **Missions > Saves**.
 - ✅ The enemies your side has scouted
 - ✅ Weather, clouds and wind
 - ✅ Supply containers, including ones dropped during the mission
+- ✅ Your credit for kills, repairs and refuelling by units you deployed
 - ✅ Reinforcement groups, whether they have arrived or are still on their way
 
 **Known minor issues:** fires and smoke don't come back after loading, missiles in flight may disappear, and AI pilots restart what they were doing.

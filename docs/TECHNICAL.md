@@ -68,6 +68,14 @@ The optional `traits` field records, per unit, skill, bravery, extra capture str
 
 - Save during bad weather with an airbase half captured, then quick-load. Check that both continue, and look for `Restored weather, <count> contested airbases and <count> pending mission ends.` and `Restored settings of <count> units.`
 
+### Units deployed by the player
+
+The game pays the player for what their deployed units do, but the mission file has no field for the player, so saved units spawn without one. The optional `owners` field records, per vehicle and container, what pays the host player: `vehicle` (repairs), `record` (kills and airbase captures, read from the unit's `PersistentUnit`), `rearm` and `refuel`. It is applied once, as soon as both the units and the player in the saved faction are there. Units deployed by other players in a hosted game are not recorded. Saves without this field load as before, and their units stay without an owner.
+
+The game itself never pays for rearming from a dropped container, because `Rearmer.Awake` looks up the owner before the spawner sets it. The plugin leaves that alone.
+
+- Deploy a launcher, a repair truck, and a fuel container, save, and quick-load. Check that their kills, repairs, and refuelling still add to your score, and look for `Restored the player as owner of <count>/<count> units.`
+
 ### State audit
 
 `tests/StateAudit` is a separate test plugin that is never shipped. **F7** changes everything a mission outcome can change, and **F6** writes the simple fields of the level, factions, airbases, groups, and units to `BepInEx/audit_<n>.json`. To look for state that the save misses:
@@ -140,6 +148,7 @@ For a new v5 save and reload, look for these lines in `BepInEx/LogOutput.log`:
 - Queued hangar launches whose aircraft had yet to spawn, and AI taxi tasks. An unfinished empty bay door cycle resumes while the bay is reserved.
 - Pilot ownership or AI state beyond parking. Airborne and waterborne ejected pilots are omitted.
 - Missile guidance source, remaining propellant, and exact velocity direction. A missile target is recorded by name when the target is also exported or retained as a live mission-listed static unit. The game resolves that name once at spawn, so a missile can still lose its target if the target spawns later, including the player aircraft.
+- Units deployed by remote players lose their owner. Damage dealt before the save does not count toward a later kill.
 - Multiplayer clients cannot export or apply the sidecar. A hosted export records the host's aircraft as the player aircraft. Remote clients may still see missing-target warnings or different objective progress for destroyed targets that only the host can resolve.
 
 ## Build and install

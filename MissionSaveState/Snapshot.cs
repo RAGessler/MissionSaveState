@@ -155,6 +155,7 @@ internal sealed class Snapshot
         CampaignProgress.Try(log, "capture cockpit settings", () => state.Cockpit = CockpitProgress.Capture(NameOf, log));
         CampaignProgress.Try(log, "capture unit groups", () => CaptureGroups(NameOf));
         CampaignProgress.Try(log, "capture unit traits", () => state.Traits = UnitTraits.Capture(NameOf, log));
+        CampaignProgress.Try(log, "capture unit owners", () => state.Owners = OwnerProgress.Capture(NameOf, log));
         CampaignProgress.Try(log, "capture the world state", () => state.World = WorldProgress.Capture(log));
         CampaignProgress.Try(log, "capture known units", () => state.Tracking = TrackingProgress.Capture(NameOf, log));
         try
