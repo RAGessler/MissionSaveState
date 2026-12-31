@@ -155,6 +155,8 @@ internal sealed class Snapshot
         CampaignProgress.Try(log, "capture cockpit settings", () => state.Cockpit = CockpitProgress.Capture(NameOf, log));
         CampaignProgress.Try(log, "capture unit groups", () => CaptureGroups(NameOf));
         CampaignProgress.Try(log, "capture unit traits", () => state.Traits = UnitTraits.Capture(NameOf, log));
+        CampaignProgress.Try(log, "capture unit owners", () => state.Owners = OwnerProgress.Capture(NameOf, log));
+        CampaignProgress.Try(log, "capture sling loads", () => state.Slings = SlingProgress.Capture(NameOf, log));
         CampaignProgress.Try(log, "capture the world state", () => state.World = WorldProgress.Capture(log));
         CampaignProgress.Try(log, "capture known units", () => state.Tracking = TrackingProgress.Capture(NameOf, log));
         try
@@ -312,8 +314,10 @@ internal sealed class Snapshot
     private static string Describe(Unit unit) => unit is null
         ? "<missing unit>" : $"{unit.GetType().Name} '{SourceName(unit)}' (ID {unit.persistentID})";
 
-    // A container at rest turns its own component off.
-    private static bool IsLive(Unit unit) => !unit.disabled && (unit.isActiveAndEnabled || (unit is Container && unit.gameObject.activeInHierarchy))
+    // A container at rest turns its own component off. The game does the same to a vehicle that has just left
+    // a cargo plane, until the plane is clear of it or its parachutes are gone, and to one on a sling hook.
+    private static bool IsLive(Unit unit) => !unit.disabled && (unit.isActiveAndEnabled
+            || (unit.gameObject.activeInHierarchy && (unit is Container || unit is GroundVehicle)))
         && unit.unitState != Unit.UnitState.Destroyed && unit.unitState != Unit.UnitState.Returned
         && (!(unit is PilotDismounted pilot) || pilot.animationState != PilotDismounted.PilotState.dead);
 

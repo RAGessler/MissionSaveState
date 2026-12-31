@@ -49,7 +49,7 @@ internal sealed class UnitAmmo
         for (int slot = 0; slot < unit.weaponStations[station].Weapons.Count; slot++)
         {
             var weapon = unit.weaponStations[station].Weapons[slot];
-            if (!(weapon is Gun || weapon is MountedMissile || weapon is MissileLauncher)
+            if (!(weapon is Gun || weapon is MountedMissile || weapon is MissileLauncher || weapon is UnitCargo || weapon is MountedUnit)
                 || weapon == null || !seen.Add(weapon))
                 continue;
             CampaignProgress.Try(log, $"capture '{name}' weapon {station}/{slot}", () =>
@@ -59,6 +59,9 @@ internal sealed class UnitAmmo
                     Kind = weapon.GetType().Name, Info = weapon.info?.name, Station = station, Slot = slot,
                     Hardpoint = HardpointOf(weapon)?.HardpointIndex, Ammo = weapon.ammo
                 };
+                // Cargo on its way down the ramp is off the count but not in the world yet, so it is still aboard.
+                if (weapon is UnitCargo && (bool)AccessTools.Method(typeof(UnitCargo), "IsDeploying").Invoke(weapon, null))
+                    rounds.Ammo++;
                 result.Weapons.Add(rounds);
                 if (weapon is Gun gun)
                 {
@@ -172,6 +175,16 @@ internal sealed class UnitAmmo
                     mounted.ammo = 0;
                     mounted.gameObject.SetActive(false);
                 }
+                break;
+            case MountedUnit carried:
+                if (ammo == 0)
+                    carried.ForceRemoval();
+                break;
+            case UnitCargo cargo:
+                // The plane spawns with its full load. The game takes out the units it would have deployed first,
+                // and tells clients that join later to do the same.
+                if (ammo < cargo.ammo)
+                    cargo.SetAmmoLevel((float)ammo / cargo.GetFullAmmo());
                 break;
             case Gun gun:
                 if (!rounds.Loaded.HasValue || !rounds.Magazines.HasValue || !rounds.ReloadSeconds.HasValue)

@@ -18,7 +18,10 @@ internal sealed class UnitTraits
     // Only for buildings that are part of the map. Mission units carry their faction in the mission file.
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string MapFaction { get; set; }
 
-    private bool HasData => Skill.HasValue || Bravery.HasValue || ExtraCaptureStrength.HasValue
+    // Still coming down under cargo parachutes.
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Parachuting { get; set; }
+
+    private bool HasData => Parachuting || Skill.HasValue || Bravery.HasValue || ExtraCaptureStrength.HasValue
         || ExtraCaptureDefense.HasValue || Group != null || MapFaction != null;
 
     internal static Dictionary<string, UnitTraits> Capture(Func<Unit, string> nameOf, ManualLogSource log)
@@ -41,7 +44,7 @@ internal sealed class UnitTraits
 
     private static UnitTraits Capture(Unit unit)
     {
-        var traits = new UnitTraits();
+        var traits = new UnitTraits { Parachuting = unit.GetComponentInChildren<CargoDeploymentSystem>() != null && unit.radarAlt > 5f };
         switch (unit)
         {
             case Aircraft aircraft when aircraft.Player == null:
@@ -97,6 +100,14 @@ internal sealed class UnitTraits
         {
             if (unit is Aircraft aircraft) aircraft.bravery = value;
         });
+        if (Parachuting)
+            CampaignProgress.Try(log, $"reopen the parachutes of '{name}'", () =>
+            {
+                if (unit is GroundVehicle vehicle)
+                    vehicle.RpcAirdrop(null);
+                else if (unit is Container container)
+                    container.RpcAirdrop(null);
+            });
         // A new unit starts without extras, so adding them gives the saved total.
         CampaignProgress.ApplyFloat(log, $"capture strength of '{name}'", ExtraCaptureStrength, unit.ModifyCaptureStrength);
         CampaignProgress.ApplyFloat(log, $"capture defense of '{name}'", ExtraCaptureDefense, unit.ModifyCaptureDefense);

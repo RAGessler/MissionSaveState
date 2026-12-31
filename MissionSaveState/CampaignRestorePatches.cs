@@ -32,6 +32,7 @@ internal static class CampaignRestorePatches
             CampaignProgress.Try(RestorePatches.Log, "restore unit traits", RestoreTraits);
             CampaignProgress.Try(RestorePatches.Log, "restore the world state", RestoreWorld);
             CampaignProgress.Try(RestorePatches.Log, "restore known units", RestoreTracking);
+            CampaignProgress.Try(RestorePatches.Log, "restore unit owners", RestoreOwners);
         }
     }
 
@@ -63,6 +64,29 @@ internal static class CampaignRestorePatches
         var tracking = state.Tracking;
         state.Tracking = null;
         RestorePatches.Log.LogInfo($"Restored {tracking.Apply(RestorePatches.Log)} units known to the factions.");
+    }
+
+    /// <summary>Needs both the spawned units and the player in the saved faction. Either can come first.</summary>
+    private static void RestoreOwners()
+    {
+        var state = RestorePatches.StateFor(MissionManager.CurrentMission);
+        var campaign = state?.Campaign;
+        var player = campaign?.StartedPlayer;
+        if (state?.Owners == null || !campaign.StartupFinished || player == null || !player.IsServer || player.HQ == null
+            || player.HQ.faction.factionName != campaign.Player?.Faction)
+            return;
+        var owners = state.Owners;
+        state.Owners = null;
+        RestorePatches.Log.LogInfo($"Restored the player as owner of {OwnerProgress.Restore(owners, player, RestorePatches.Log)}/{owners.Count} units.");
+    }
+
+    /// <summary>Called every frame, because the player's aircraft can spawn after its load.</summary>
+    internal static void RestoreSlings()
+    {
+        var slings = RestorePatches.StateFor(MissionManager.CurrentMission)?.Slings;
+        var manager = NetworkSceneSingleton<MissionManager>.i;
+        if (slings?.Count > 0 && manager != null && manager.IsServer && MissionManager.IsRunning)
+            SlingProgress.Update(slings, RestorePatches.Log);
     }
 
     private static void RestoreCampaign()
@@ -193,6 +217,7 @@ internal static class CampaignRestorePatches
                 if (campaign.StartupFinished && ApplyLedger(campaign, player))
                     log.LogInfo($"Restored sidecar v{Version} local player ledger after player startup for '{player.HQ?.faction.factionName ?? "<none>"}'.");
             });
+            CampaignProgress.Try(log, "restore unit owners after player startup", RestoreOwners);
         }
     }
 
@@ -367,6 +392,7 @@ internal static class CampaignRestorePatches
                     && __instance.IsServer && __instance.IsHostPlayer && ApplyLedger(campaign, __instance))
                     log.LogInfo($"Restored sidecar v{Version} local player ledger after joining '{newHQ.faction.factionName}'.");
             });
+            CampaignProgress.Try(log, "restore unit owners after faction join", RestoreOwners);
         }
     }
 

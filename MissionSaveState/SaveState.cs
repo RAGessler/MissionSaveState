@@ -47,6 +47,10 @@ internal sealed class SaveState
     public WorldProgress World { get; set; }
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public Dictionary<string, UnitTraits> Traits { get; set; }
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Dictionary<string, OwnerProgress> Owners { get; set; }
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Dictionary<string, SlingProgress> Slings { get; set; }
     [JsonIgnore] internal bool HangarRestoreStarted;
     [JsonIgnore] internal bool WorldRestored;
     [JsonIgnore] internal int HangarLinksRestored;
@@ -221,6 +225,8 @@ internal sealed class SaveState
         var traits = json["traits"];
         json.Remove("world");
         json.Remove("traits");
+        var owners = json["owners"];
+        json.Remove("owners");
         var state = json.ToObject<SaveState>(JsonSerializer.Create(Settings));
         if (!(json["objectives"] is JObject) || !(json["destroyedUnits"] is JArray)
             || !(json["destroyedBuildings"] is JArray) || !(json["spawnedStatics"] is JArray)
@@ -241,6 +247,7 @@ internal sealed class SaveState
         state.Tracking = ReadOptional<TrackingProgress>(tracking, "known units", log);
         state.World = ReadOptional<WorldProgress>(world, "world", log);
         state.Traits = ReadOptional<Dictionary<string, UnitTraits>>(traits, "unit traits", log);
+        state.Owners = ReadOptional<Dictionary<string, OwnerProgress>>(owners, "unit owners", log);
         log.LogInfo($"Found sidecar v{version} for '{mission.Name}'.");
         return state;
     }
