@@ -104,6 +104,8 @@ internal static class UnitContinuityPatches
                 state.Damage.Remove(name);
                 state.DamagedRestored++;
                 log.LogDebug($"Restored sidecar v3 damage for '{name}'.");
+                if (unit is Aircraft damaged)
+                    HideUndamagedParts(damaged);
             });
         }
         if (state.Detached != null && state.Detached.TryGetValue(name, out var detached))
@@ -128,6 +130,23 @@ internal static class UnitContinuityPatches
                 state.LandedRestored++;
                 log.LogInfo($"Restored sidecar v3 parked aircraft '{name}'.");
             });
+        }
+    }
+
+    // The damage display lights up every part of a new aircraft and fades them out again. The first damage stops
+    // the fade, so restored damage would leave the whole aircraft lit as if every part was hit.
+    private static void HideUndamagedParts(Aircraft aircraft)
+    {
+        var display = AccessTools.Field(typeof(Aircraft), "statusDisplay").GetValue(aircraft) as StatusDisplay;
+        if (display == null)
+            return;
+        foreach (var part in (List<PartStatusDisplay>)AccessTools.Field(typeof(StatusDisplay), "statusDisplays").GetValue(display))
+        {
+            if (part?.partImage == null)
+                continue;
+            var color = part.partImage.color;
+            color.a = 1f - part.displayCondition;
+            part.partImage.color = color;
         }
     }
 
