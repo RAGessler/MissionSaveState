@@ -80,6 +80,15 @@ internal static class CampaignRestorePatches
         RestorePatches.Log.LogInfo($"Restored the player as owner of {OwnerProgress.Restore(owners, player, RestorePatches.Log)}/{owners.Count} units.");
     }
 
+    /// <summary>Called every frame, because the player's aircraft can spawn after its load.</summary>
+    internal static void RestoreSlings()
+    {
+        var slings = RestorePatches.StateFor(MissionManager.CurrentMission)?.Slings;
+        var manager = NetworkSceneSingleton<MissionManager>.i;
+        if (slings?.Count > 0 && manager != null && manager.IsServer && MissionManager.IsRunning)
+            SlingProgress.Update(slings, RestorePatches.Log);
+    }
+
     private static void RestoreCampaign()
     {
         var campaign = Current;

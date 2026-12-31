@@ -49,6 +49,8 @@ internal sealed class SaveState
     public Dictionary<string, UnitTraits> Traits { get; set; }
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public Dictionary<string, OwnerProgress> Owners { get; set; }
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public Dictionary<string, SlingProgress> Slings { get; set; }
     [JsonIgnore] internal bool HangarRestoreStarted;
     [JsonIgnore] internal bool WorldRestored;
     [JsonIgnore] internal int HangarLinksRestored;

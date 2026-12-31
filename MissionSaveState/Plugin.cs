@@ -94,6 +94,7 @@ public sealed partial class Plugin : BaseUnityPlugin
             || !ReferenceEquals(confirmation.Source, MissionManager.CurrentMission)))
             quickLoadConfirmation = null;
         CampaignRestorePatches.WarnPendingAmmo();
+        CampaignRestorePatches.RestoreSlings();
         UnitContinuityPatches.WarnPending();
         if (pendingWrite?.IsCompleted == true)
             CompleteWrite();
